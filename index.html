@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FuelScore — Food Health + Protein Scoring</title>
+<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#0f1117;--card:#1a1d27;--card2:#242836;--text:#e4e4e7;--muted:#9ca3af;--green:#22c55e;--yellow:#eab308;--orange:#f97316;--red:#ef4444;--accent:#22c55e;--accent2:#f97316;--border:#2d3348}
+body{font-family:'Segoe UI',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);line-height:1.6}
+a{color:var(--accent)}
+.container{max-width:1200px;margin:0 auto;padding:0 20px}
+header{background:linear-gradient(135deg,#1a2e1a 0%,#1a1d27 50%,#2e1a0a 100%);padding:40px 0 30px;border-bottom:1px solid var(--border)}
+header h1{font-size:2.4rem;font-weight:800;background:linear-gradient(135deg,var(--green),var(--orange));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+header p{color:var(--muted);font-size:1.05rem;margin-top:6px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;margin:24px 0}
+.stat-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px;text-align:center}
+.stat-card .val{font-size:2rem;font-weight:700;color:var(--accent)}
+.stat-card .label{color:var(--muted);font-size:.85rem;margin-top:4px}
+.top10{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:24px;margin:24px 0}
+.top10 h2{font-size:1.3rem;margin-bottom:16px;color:var(--accent)}
+.top10-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.top10-item{background:var(--card2);border-radius:10px;padding:14px;position:relative;cursor:pointer;transition:transform .15s}
+.top10-item:hover{transform:translateY(-2px)}
+.top10-item .rank{position:absolute;top:8px;right:10px;font-size:.75rem;color:var(--muted);font-weight:700}
+.top10-item .name{font-weight:600;font-size:.95rem;margin-bottom:4px}
+.top10-item .score{font-size:1.6rem;font-weight:800}
+.charts-row{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:24px 0}
+@media(max-width:768px){.charts-row{grid-template-columns:1fr}}
+.chart-box{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px}
+.controls{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px;margin:24px 0;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.controls input,.controls select{background:var(--card2);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:8px;font-size:.9rem}
+.controls input{flex:1;min-width:200px}
+.controls select{min-width:150px}
+.controls label{display:flex;align-items:center;gap:6px;font-size:.9rem;color:var(--muted);cursor:pointer;white-space:nowrap}
+.controls input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
+.food-table{width:100%;border-collapse:collapse;margin:24px 0}
+.food-table th{background:var(--card2);padding:12px 14px;text-align:left;font-size:.8rem;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);cursor:pointer;user-select:none;border-bottom:2px solid var(--border);white-space:nowrap}
+.food-table th:hover{color:var(--text)}
+.food-table th.sorted-asc::after{content:' ▲'}
+.food-table th.sorted-desc::after{content:' ▼'}
+.food-table td{padding:12px 14px;border-bottom:1px solid var(--border);font-size:.9rem}
+.food-table tr{cursor:pointer;transition:background .1s}
+.food-table tr:hover{background:var(--card2)}
+.food-table .cat-badge{display:inline-block;padding:2px 10px;border-radius:20px;font-size:.75rem;background:var(--card2);border:1px solid var(--border)}
+.score-pill{display:inline-block;padding:3px 12px;border-radius:20px;font-weight:700;font-size:.85rem;min-width:50px;text-align:center}
+.score-green{background:rgba(34,197,94,.15);color:var(--green)}
+.score-yellow{background:rgba(234,179,8,.15);color:var(--yellow)}
+.score-orange{background:rgba(249,115,22,.15);color:var(--orange)}
+.score-red{background:rgba(239,68,68,.15);color:var(--red)}
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:1000;align-items:center;justify-content:center;padding:20px}
+.modal-overlay.active{display:flex}
+.modal{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:32px;max-width:500px;width:100%;position:relative;max-height:90vh;overflow-y:auto}
+.modal .close{position:absolute;top:12px;right:16px;font-size:1.5rem;cursor:pointer;color:var(--muted);background:none;border:none}
+.modal .close:hover{color:var(--text)}
+.modal h2{font-size:1.5rem;margin-bottom:4px}
+.modal .cat{color:var(--muted);font-size:.9rem;margin-bottom:20px}
+.modal .metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px}
+.modal .metric{background:var(--card2);border-radius:10px;padding:14px;text-align:center}
+.modal .metric .mv{font-size:1.4rem;font-weight:700}
+.modal .metric .ml{font-size:.75rem;color:var(--muted);margin-top:2px}
+.modal .bar-chart{margin-top:12px}
+.methodology{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:32px;margin:24px 0 40px}
+.methodology h2{font-size:1.5rem;margin-bottom:16px;color:var(--accent)}
+.methodology h3{font-size:1.1rem;margin:20px 0 8px;color:var(--accent2)}
+.methodology p,.methodology li{color:var(--muted);font-size:.95rem;margin-bottom:8px}
+.methodology ul{padding-left:20px}
+.dq{opacity:.5}
+footer{text-align:center;padding:30px;color:var(--muted);font-size:.8rem;border-top:1px solid var(--border)}
+@media(max-width:600px){header h1{font-size:1.6rem}.stats{grid-template-columns:1fr 1fr}.top10-grid{grid-template-columns:1fr 1fr}.food-table{font-size:.8rem}.food-table td,.food-table th{padding:8px 6px}}
+</style>
+</head>
+<body>
+<header><div class="container"><h1>🍽️ FuelScore</h1><p>Identifying the best foods by combining health ratings (Yuka) with protein density</p></div></header>
+
+<div class="container">
+<div class="stats" id="stats"></div>
+<div class="top10"><h2>🏆 Top 10 Foods by FuelScore</h2><div class="top10-grid" id="top10"></div></div>
+<div class="charts-row"><div class="chart-box" id="distChart"></div><div class="chart-box" id="scatterChart"></div></div>
+
+<div class="controls">
+<input type="text" id="search" placeholder="🔍 Search foods...">
+<select id="catFilter"><option value="">All Categories</option></select>
+<select id="sortBy">
+<option value="fuelScore">Sort: FuelScore</option>
+<option value="yuka">Sort: Yuka Score</option>
+<option value="proteinPct">Sort: Protein %</option>
+<option value="name">Sort: Name</option>
+</select>
+<label><input type="checkbox" id="showDQ"> Show disqualified foods</label>
+</div>
+
+<table class="food-table"><thead><tr>
+<th data-col="name">Food</th><th data-col="category">Category</th><th data-col="yuka">Yuka</th>
+<th data-col="calories">Cal</th><th data-col="protein">Protein</th><th data-col="proteinPct">Prot %</th><th data-col="fuelScore">FuelScore</th>
+</tr></thead><tbody id="tbody"></tbody></table>
+
+<div class="methodology">
+<h2>📖 Methodology</h2>
+<h3>What is a Yuka Score?</h3>
+<p>Yuka is a popular app that rates food products from 0-100 based on nutritional quality, additives, and organic certification. Scores above 50 are considered acceptable; above 75 is good; above 90 is excellent. It penalizes excess sugar, sodium, saturated fat, and artificial additives.</p>
+<h3>Why Protein % of Calories Matters</h3>
+<p>Protein percentage of total calories measures how protein-dense a food is relative to its energy content. A food with 30% of its calories from protein delivers significantly more muscle-building, satiety-promoting nutrition per calorie than one with 5%. This metric rewards lean proteins and penalizes empty-calorie foods.</p>
+<h3>How FuelScore is Calculated</h3>
+<ul>
+<li><strong>Qualification:</strong> A food must have a Yuka score &gt; 50 AND protein % of calories &gt; 10% to qualify.</li>
+<li><strong>Formula:</strong> FuelScore = (Yuka Score × 0.5) + (Protein % of Calories × 0.5), normalized to 0-100.</li>
+<li>The protein % is capped at 100 for normalization, so the max raw score is 100.</li>
+<li><strong>Color coding:</strong> 🟢 Green (80+) · 🟡 Yellow (60-79) · 🟠 Orange (40-59) · 🔴 Red (&lt;40 or disqualified)</li>
+</ul>
+<h3>Qualification Criteria</h3>
+<p>Foods that fail either threshold (Yuka ≤ 50 or protein % ≤ 10%) are marked as <strong>Disqualified</strong>. This filters out junk foods (low Yuka) and low-protein items (even if healthy, like fruit juice) from the rankings, focusing on foods that are both nutritious and protein-rich.</p>
+</div>
+</div>
+
+<div class="modal-overlay" id="modal"><div class="modal">
+<button class="close" onclick="closeModal()">×</button>
+<h2 id="mName"></h2><div class="cat" id="mCat"></div>
+<div class="metrics" id="mMetrics"></div>
+<div id="mChart"></div>
+</div></div>
+
+<footer>FuelScore — Combining Yuka health ratings with protein density for smarter food choices.</footer>
+
+<script>
+const foods=[
+// Dairy
+{name:"Greek Yogurt (Plain)",category:"Dairy",yuka:78,calories:100,protein:17},
+{name:"Cottage Cheese (Low-fat)",category:"Dairy",yuka:75,calories:90,protein:12},
+{name:"Whole Milk",category:"Dairy",yuka:68,calories:150,protein:8},
+{name:"Cheddar Cheese",category:"Dairy",yuka:62,calories:113,protein:7},
+{name:"Mozzarella Cheese",category:"Dairy",yuka:65,calories:85,protein:6},
+{name:"Skyr",category:"Dairy",yuka:80,calories:110,protein:19},
+{name:"String Cheese",category:"Dairy",yuka:60,calories:80,protein:7},
+{name:"Feta Cheese",category:"Dairy",yuka:63,calories:75,protein:4},
+{name:"Chocolate Milk",category:"Dairy",yuka:42,calories:190,protein:8},
+{name:"Whipped Cream",category:"Dairy",yuka:35,calories:100,protein:1},
+{name:"Ice Cream (Vanilla)",category:"Dairy",yuka:28,calories:270,protein:5},
+// Meat & Poultry
+{name:"Chicken Breast",category:"Meat",yuka:85,calories:165,protein:31},
+{name:"Turkey Breast",category:"Meat",yuka:84,calories:135,protein:30},
+{name:"Lean Ground Beef (93%)",category:"Meat",yuka:72,calories:170,protein:22},
+{name:"Salmon Fillet",category:"Meat",yuka:88,calories:208,protein:20},
+{name:"Tuna (Canned in Water)",category:"Meat",yuka:82,calories:100,protein:22},
+{name:"Shrimp",category:"Meat",yuka:80,calories:85,protein:20},
+{name:"Pork Tenderloin",category:"Meat",yuka:76,calories:143,protein:26},
+{name:"Tilapia",category:"Meat",yuka:78,calories:110,protein:23},
+{name:"Beef Jerky",category:"Meat",yuka:45,calories:116,protein:9},
+{name:"Bacon",category:"Meat",yuka:22,calories:190,protein:12},
+{name:"Hot Dog",category:"Meat",yuka:15,calories:180,protein:7},
+{name:"Pepperoni",category:"Meat",yuka:18,calories:138,protein:6},
+{name:"Cod Fillet",category:"Meat",yuka:86,calories:90,protein:20},
+{name:"Sardines (Canned)",category:"Meat",yuka:84,calories:130,protein:18},
+// Eggs
+{name:"Eggs (Whole)",category:"Eggs",yuka:90,calories:70,protein:6},
+{name:"Egg Whites",category:"Eggs",yuka:88,calories:17,protein:4},
+// Grains & Bread
+{name:"Oatmeal (Plain)",category:"Grain",yuka:82,calories:150,protein:5},
+{name:"Brown Rice",category:"Grain",yuka:76,calories:215,protein:5},
+{name:"Quinoa",category:"Grain",yuka:85,calories:222,protein:8},
+{name:"Whole Wheat Bread",category:"Grain",yuka:62,calories:80,protein:4},
+{name:"White Bread",category:"Grain",yuka:35,calories:75,protein:2},
+{name:"White Rice",category:"Grain",yuka:55,calories:205,protein:4},
+{name:"Pasta (Whole Wheat)",category:"Grain",yuka:64,calories:174,protein:7},
+{name:"Pasta (White)",category:"Grain",yuka:40,calories:200,protein:7},
+{name:"Corn Tortilla",category:"Grain",yuka:60,calories:52,protein:1},
+{name:"Granola",category:"Grain",yuka:45,calories:300,protein:7},
+// Legumes
+{name:"Lentils (Cooked)",category:"Legume",yuka:92,calories:230,protein:18},
+{name:"Black Beans",category:"Legume",yuka:88,calories:227,protein:15},
+{name:"Chickpeas",category:"Legume",yuka:86,calories:269,protein:15},
+{name:"Edamame",category:"Legume",yuka:90,calories:120,protein:12},
+{name:"Tofu (Firm)",category:"Legume",yuka:85,calories:144,protein:17},
+{name:"Tempeh",category:"Legume",yuka:87,calories:195,protein:20},
+{name:"Peanut Butter",category:"Legume",yuka:55,calories:190,protein:7},
+// Produce
+{name:"Broccoli",category:"Produce",yuka:95,calories:55,protein:4},
+{name:"Spinach",category:"Produce",yuka:96,calories:23,protein:3},
+{name:"Sweet Potato",category:"Produce",yuka:92,calories:103,protein:2},
+{name:"Banana",category:"Produce",yuka:90,calories:105,protein:1},
+{name:"Apple",category:"Produce",yuka:91,calories:95,protein:0.5},
+{name:"Blueberries",category:"Produce",yuka:93,calories:85,protein:1},
+{name:"Avocado",category:"Produce",yuka:88,calories:240,protein:3},
+{name:"Kale",category:"Produce",yuka:97,calories:33,protein:3},
+{name:"Bell Pepper",category:"Produce",yuka:94,calories:30,protein:1},
+{name:"Carrots",category:"Produce",yuka:93,calories:52,protein:1},
+{name:"Tomato",category:"Produce",yuka:92,calories:22,protein:1},
+{name:"Mushrooms",category:"Produce",yuka:90,calories:22,protein:3},
+{name:"Asparagus",category:"Produce",yuka:94,calories:27,protein:3},
+{name:"Brussels Sprouts",category:"Produce",yuka:93,calories:56,protein:4},
+// Nuts & Seeds
+{name:"Almonds",category:"Nuts",yuka:82,calories:160,protein:6},
+{name:"Walnuts",category:"Nuts",yuka:84,calories:185,protein:4},
+{name:"Pumpkin Seeds",category:"Nuts",yuka:83,calories:160,protein:9},
+{name:"Chia Seeds",category:"Nuts",yuka:88,calories:138,protein:5},
+{name:"Hemp Seeds",category:"Nuts",yuka:86,calories:170,protein:10},
+{name:"Cashews",category:"Nuts",yuka:78,calories:157,protein:5},
+{name:"Sunflower Seeds",category:"Nuts",yuka:80,calories:165,protein:6},
+// Snacks
+{name:"Doritos",category:"Snack",yuka:15,calories:140,protein:2},
+{name:"Lay's Potato Chips",category:"Snack",yuka:18,calories:160,protein:2},
+{name:"Oreos",category:"Snack",yuka:10,calories:160,protein:1},
+{name:"Snickers Bar",category:"Snack",yuka:12,calories:250,protein:4},
+{name:"Cheez-Its",category:"Snack",yuka:20,calories:150,protein:3},
+{name:"Goldfish Crackers",category:"Snack",yuka:22,calories:140,protein:3},
+{name:"Rice Cakes",category:"Snack",yuka:55,calories:35,protein:1},
+{name:"Pretzels",category:"Snack",yuka:30,calories:110,protein:3},
+{name:"Popcorn (Air-popped)",category:"Snack",yuka:70,calories:31,protein:1},
+{name:"Dark Chocolate (85%)",category:"Snack",yuka:65,calories:170,protein:3},
+{name:"Protein Bar (Quest)",category:"Snack",yuka:52,calories:190,protein:21},
+{name:"Clif Bar",category:"Snack",yuka:35,calories:250,protein:10},
+{name:"Kind Bar",category:"Snack",yuka:48,calories:200,protein:6},
+{name:"RXBar",category:"Snack",yuka:60,calories:210,protein:12},
+// Beverages
+{name:"Coca-Cola",category:"Beverage",yuka:12,calories:140,protein:0},
+{name:"Pepsi",category:"Beverage",yuka:11,calories:150,protein:0},
+{name:"Orange Juice",category:"Beverage",yuka:50,calories:110,protein:2},
+{name:"Gatorade",category:"Beverage",yuka:20,calories:80,protein:0},
+{name:"Monster Energy",category:"Beverage",yuka:8,calories:110,protein:0},
+{name:"Fairlife Protein Shake",category:"Beverage",yuka:58,calories:150,protein:30},
+{name:"Almond Milk (Unsweetened)",category:"Beverage",yuka:72,calories:30,protein:1},
+{name:"Oat Milk",category:"Beverage",yuka:55,calories:120,protein:3},
+{name:"Green Tea",category:"Beverage",yuka:95,calories:2,protein:0},
+{name:"Black Coffee",category:"Beverage",yuka:90,calories:2,protein:0},
+{name:"Kombucha",category:"Beverage",yuka:60,calories:50,protein:0},
+// Condiments & Misc
+{name:"Hummus",category:"Condiment",yuka:72,calories:70,protein:2},
+{name:"Salsa",category:"Condiment",yuka:78,calories:10,protein:0},
+{name:"Ranch Dressing",category:"Condiment",yuka:15,calories:140,protein:1},
+{name:"Olive Oil",category:"Condiment",yuka:85,calories:120,protein:0},
+{name:"Honey",category:"Condiment",yuka:70,calories:64,protein:0},
+{name:"Soy Sauce",category:"Condiment",yuka:52,calories:10,protein:1},
+{name:"Mayonnaise",category:"Condiment",yuka:20,calories:100,protein:0},
+{name:"Ketchup",category:"Condiment",yuka:25,calories:20,protein:0},
+{name:"Mustard",category:"Condiment",yuka:65,calories:5,protein:0},
+// Frozen & Prepared
+{name:"Frozen Pizza (DiGiorno)",category:"Frozen",yuka:14,calories:310,protein:11},
+{name:"Chicken Nuggets (Frozen)",category:"Frozen",yuka:20,calories:270,protein:13},
+{name:"Amy's Lentil Soup",category:"Frozen",yuka:72,calories:180,protein:8},
+{name:"Lean Cuisine Chicken",category:"Frozen",yuka:38,calories:280,protein:18},
+{name:"Beyond Burger (Plant)",category:"Frozen",yuka:42,calories:230,protein:20},
+// Cereal
+{name:"Cheerios",category:"Cereal",yuka:55,calories:100,protein:3},
+{name:"Frosted Flakes",category:"Cereal",yuka:18,calories:130,protein:1},
+{name:"Special K Protein",category:"Cereal",yuka:52,calories:120,protein:10},
+{name:"Grape-Nuts",category:"Cereal",yuka:60,calories:200,protein:6},
+// Protein Supplements
+{name:"Whey Protein Isolate",category:"Supplement",yuka:65,calories:120,protein:25},
+{name:"Casein Protein Powder",category:"Supplement",yuka:62,calories:120,protein:24},
+{name:"Pea Protein Powder",category:"Supplement",yuka:70,calories:120,protein:24},
+{name:"Collagen Peptides",category:"Supplement",yuka:68,calories:70,protein:18}
+];
+
+// Compute derived fields
+foods.forEach(f=>{
+  f.proteinPct=f.calories>0?Math.round((f.protein*4/f.calories)*1000)/10:0;
+  f.qualified=f.yuka>50&&f.proteinPct>10;
+  if(f.qualified){
+    let raw=(f.yuka*0.5)+(Math.min(f.proteinPct,100)*0.5);
+    f.fuelScore=Math.round(raw*10)/10;
+  }else{
+    f.fuelScore=null;
+  }
+});
+
+function scoreClass(s){
+  if(s===null)return'score-red';
+  if(s>=80)return'score-green';
+  if(s>=60)return'score-yellow';
+  if(s>=40)return'score-orange';
+  return'score-red';
+}
+function scoreText(s){return s===null?'DQ':s.toFixed(1)}
+
+// Stats
+const qual=foods.filter(f=>f.qualified);
+const avgFS=qual.length?(qual.reduce((a,f)=>a+f.fuelScore,0)/qual.length).toFixed(1):0;
+document.getElementById('stats').innerHTML=`
+<div class="stat-card"><div class="val">${foods.length}</div><div class="label">Total Foods</div></div>
+<div class="stat-card"><div class="val" style="color:var(--green)">${qual.length}</div><div class="label">Qualifying Foods</div></div>
+<div class="stat-card"><div class="val" style="color:var(--orange)">${avgFS}</div><div class="label">Avg FuelScore</div></div>
+<div class="stat-card"><div class="val">${foods.length-qual.length}</div><div class="label">Disqualified</div></div>`;
+
+// Top 10
+const top10=qual.sort((a,b)=>b.fuelScore-a.fuelScore).slice(0,10);
+document.getElementById('top10').innerHTML=top10.map((f,i)=>`
+<div class="top10-item" onclick="showModal('${f.name.replace(/'/g,"\\'")}')">
+<div class="rank">#${i+1}</div>
+<div class="name">${f.name}</div>
+<div class="score ${scoreClass(f.fuelScore)}">${f.fuelScore.toFixed(1)}</div>
+</div>`).join('');
+
+// Charts
+const qualScores=qual.map(f=>f.fuelScore);
+Plotly.newPlot('distChart',[{x:qualScores,type:'histogram',marker:{color:'#22c55e'},xbins:{size:5}}],{
+  title:{text:'FuelScore Distribution',font:{color:'#e4e4e7',size:14}},
+  paper_bgcolor:'transparent',plot_bgcolor:'transparent',
+  xaxis:{title:'FuelScore',color:'#9ca3af',gridcolor:'#2d3348'},
+  yaxis:{title:'Count',color:'#9ca3af',gridcolor:'#2d3348'},
+  margin:{t:40,b:40,l:40,r:20}
+},{responsive:true,displayModeBar:false});
+
+Plotly.newPlot('scatterChart',[{
+  x:foods.map(f=>f.yuka),y:foods.map(f=>f.proteinPct),
+  text:foods.map(f=>f.name),mode:'markers',
+  marker:{size:8,color:foods.map(f=>f.qualified?(f.fuelScore||0):0),
+    colorscale:[[0,'#ef4444'],[0.5,'#eab308'],[1,'#22c55e']],showscale:true,
+    colorbar:{title:{text:'FuelScore',font:{color:'#9ca3af'}},tickfont:{color:'#9ca3af'}}},
+  hovertemplate:'%{text}<br>Yuka: %{x}<br>Protein%%: %{y:.1f}%<extra></extra>'
+}],{
+  title:{text:'Yuka Score vs Protein %',font:{color:'#e4e4e7',size:14}},
+  paper_bgcolor:'transparent',plot_bgcolor:'transparent',
+  xaxis:{title:'Yuka Score',color:'#9ca3af',gridcolor:'#2d3348'},
+  yaxis:{title:'Protein % of Calories',color:'#9ca3af',gridcolor:'#2d3348'},
+  shapes:[{type:'line',x0:50,x1:50,y0:0,y1:100,line:{color:'#ef4444',dash:'dash',width:1}},
+          {type:'line',x0:0,x1:100,y0:10,y1:10,line:{color:'#ef4444',dash:'dash',width:1}}],
+  annotations:[{x:52,y:95,text:'Yuka > 50',showarrow:false,font:{color:'#ef4444',size:10}},
+               {x:95,y:12,text:'Protein > 10%',showarrow:false,font:{color:'#ef4444',size:10}}],
+  margin:{t:40,b:50,l:50,r:20}
+},{responsive:true,displayModeBar:false});
+
+// Categories
+const cats=[...new Set(foods.map(f=>f.category))].sort();
+const catSel=document.getElementById('catFilter');
+cats.forEach(c=>{const o=document.createElement('option');o.value=c;o.textContent=c;catSel.appendChild(o)});
+
+// Table rendering
+let currentSort='fuelScore';let sortDir=-1;
+
+function render(){
+  const q=document.getElementById('search').value.toLowerCase();
+  const cat=catSel.value;
+  const showDQ=document.getElementById('showDQ').checked;
+  let data=foods.filter(f=>{
+    if(!showDQ&&!f.qualified)return false;
+    if(q&&!f.name.toLowerCase().includes(q))return false;
+    if(cat&&f.category!==cat)return false;
+    return true;
+  });
+  data.sort((a,b)=>{
+    if(currentSort==='name')return sortDir*a.name.localeCompare(b.name);
+    let av=a[currentSort]??-1,bv=b[currentSort]??-1;
+    return sortDir*(bv-av);
+  });
+  document.getElementById('tbody').innerHTML=data.map(f=>`
+<tr class="${f.qualified?'':'dq'}" onclick="showModal('${f.name.replace(/'/g,"\\'")}')">
+<td><strong>${f.name}</strong></td>
+<td><span class="cat-badge">${f.category}</span></td>
+<td>${f.yuka}</td><td>${f.calories}</td><td>${f.protein}g</td>
+<td>${f.proteinPct.toFixed(1)}%</td>
+<td><span class="score-pill ${scoreClass(f.fuelScore)}">${scoreText(f.fuelScore)}</span></td>
+</tr>`).join('');
+  // Update header classes
+  document.querySelectorAll('.food-table th').forEach(th=>{
+    th.classList.remove('sorted-asc','sorted-desc');
+    if(th.dataset.col===currentSort)th.classList.add(sortDir===1?'sorted-asc':'sorted-desc');
+  });
+}
+
+document.getElementById('search').addEventListener('input',render);
+catSel.addEventListener('change',render);
+document.getElementById('sortBy').addEventListener('change',e=>{currentSort=e.target.value;sortDir=-1;render()});
+document.getElementById('showDQ').addEventListener('change',render);
+document.querySelectorAll('.food-table th').forEach(th=>{
+  th.addEventListener('click',()=>{
+    const col=th.dataset.col;
+    if(col===currentSort)sortDir*=-1;else{currentSort=col;sortDir=-1;}
+    document.getElementById('sortBy').value=currentSort;render();
+  });
+});
+
+// Modal
+function showModal(name){
+  const f=foods.find(x=>x.name===name);if(!f)return;
+  document.getElementById('mName').textContent=f.name;
+  document.getElementById('mCat').textContent=f.category;
+  document.getElementById('mMetrics').innerHTML=`
+<div class="metric"><div class="mv ${scoreClass(f.fuelScore)}">${scoreText(f.fuelScore)}</div><div class="ml">FuelScore</div></div>
+<div class="metric"><div class="mv">${f.yuka}</div><div class="ml">Yuka Score</div></div>
+<div class="metric"><div class="mv">${f.calories}</div><div class="ml">Calories</div></div>
+<div class="metric"><div class="mv">${f.protein}g</div><div class="ml">Protein</div></div>
+<div class="metric"><div class="mv">${f.proteinPct.toFixed(1)}%</div><div class="ml">Protein %</div></div>
+<div class="metric"><div class="mv">${f.qualified?'✅':'❌'}</div><div class="ml">Qualified</div></div>`;
+  Plotly.newPlot('mChart',[{
+    x:['Yuka Score','Protein %','FuelScore'],
+    y:[f.yuka,f.proteinPct,f.fuelScore||0],
+    type:'bar',marker:{color:['#22c55e','#f97316',f.qualified?'#eab308':'#ef4444']}
+  }],{paper_bgcolor:'transparent',plot_bgcolor:'transparent',
+    xaxis:{color:'#9ca3af'},yaxis:{color:'#9ca3af',gridcolor:'#2d3348'},
+    margin:{t:10,b:30,l:40,r:10},height:200
+  },{responsive:true,displayModeBar:false});
+  document.getElementById('modal').classList.add('active');
+}
+function closeModal(){document.getElementById('modal').classList.remove('active')}
+document.getElementById('modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
+
+render();
+</script>
+</body>
+</html>
